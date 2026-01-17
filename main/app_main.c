@@ -3,9 +3,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "driver/gpio.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "esp_sleep.h"
+#include "sdkconfig.h"
 
 #include "app_config.h"
 #include "app_mqtt.h"
@@ -25,9 +27,37 @@ static void init_nvs(void)
     ESP_ERROR_CHECK(err);
 }
 
+static void maybe_factory_reset(void)
+{
+    int gpio_num = CONFIG_APP_FACTORY_RESET_GPIO;
+    if (gpio_num == 255) {
+        return;
+    }
+
+    gpio_config_t cfg = {
+        .pin_bit_mask = 1ULL << gpio_num,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = CONFIG_APP_FACTORY_RESET_ACTIVE_LOW ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
+        .pull_down_en = CONFIG_APP_FACTORY_RESET_ACTIVE_LOW ? GPIO_PULLDOWN_DISABLE : GPIO_PULLDOWN_ENABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+
+    if (gpio_config(&cfg) != ESP_OK) {
+        return;
+    }
+
+    int level = gpio_get_level(gpio_num);
+    bool pressed = CONFIG_APP_FACTORY_RESET_ACTIVE_LOW ? (level == 0) : (level != 0);
+    if (pressed) {
+        ESP_LOGW(TAG, "factory reset triggered");
+        app_config_clear();
+    }
+}
+
 void app_main(void)
 {
     init_nvs();
+    maybe_factory_reset();
 
     app_config_t cfg;
     app_config_set_defaults(&cfg);

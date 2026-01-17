@@ -9,6 +9,7 @@
 - Basic SCD4x I2C init/start/read path added with CRC checks (battery still stubbed).
 - Battery measurement via ADC with divider scaling and voltage->percent conversion is added.
 - Optional deep sleep after each publish cycle is wired into main loop.
+- Factory reset GPIO support clears saved config on boot.
 
 ## Files Added
 - `CMakeLists.txt`: top-level ESP-IDF project config.

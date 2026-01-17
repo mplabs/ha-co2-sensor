@@ -32,6 +32,7 @@ Open `menuconfig` and set the hardware parameters under `CO2 Sensor`:
 - I2C port and SDA/SCL pins for the SCD40/41.
 - I2C frequency (default 100kHz).
 - Battery ADC channel/attenuation and divider ratio if battery reporting is enabled.
+- Factory reset GPIO (hold active level at boot to clear config).
 
 Battery settings:
 - Divider ratio is `num/den` to map ADC voltage to battery voltage.

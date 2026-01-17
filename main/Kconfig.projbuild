@@ -50,4 +50,12 @@ config APP_BATTERY_MAX_MV
     default 4200
     depends on APP_BATTERY_ENABLE
 
+config APP_FACTORY_RESET_GPIO
+    int "Factory reset GPIO (255 = disabled)"
+    default 255
+
+config APP_FACTORY_RESET_ACTIVE_LOW
+    bool "Factory reset active low"
+    default y
+
 endmenu
