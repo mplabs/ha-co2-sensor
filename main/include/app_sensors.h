@@ -10,6 +10,8 @@ typedef struct {
     int battery_pct;
     float battery_v;
     int rssi_dbm;
+    bool battery_pct_valid;
+    bool battery_v_valid;
 } app_measurement_t;
 
 bool app_sensors_init(void);

@@ -61,16 +61,38 @@ void app_main(void)
     while (true) {
         app_measurement_t measurement = {0};
         if (app_sensors_read(&measurement)) {
-            char payload[160] = {0};
+            measurement.rssi_dbm = app_wifi_get_rssi_dbm();
+            char payload[192] = {0};
             int len = snprintf(
                 payload,
                 sizeof(payload),
-                "{\"co2_ppm\":%d,\"humidity_rh\":%.2f,\"battery_pct\":%d,\"battery_v\":%.2f,\"rssi_dbm\":%d}",
+                "{\"co2_ppm\":%d,\"humidity_rh\":%.2f",
                 measurement.co2_ppm,
-                measurement.humidity_rh,
-                measurement.battery_pct,
-                measurement.battery_v,
-                measurement.rssi_dbm);
+                measurement.humidity_rh);
+
+            if (len > 0 && len < (int)sizeof(payload)) {
+                if (measurement.battery_pct_valid) {
+                    len += snprintf(
+                        payload + len,
+                        sizeof(payload) - len,
+                        ",\"battery_pct\":%d",
+                        measurement.battery_pct);
+                }
+
+                if (measurement.battery_v_valid) {
+                    len += snprintf(
+                        payload + len,
+                        sizeof(payload) - len,
+                        ",\"battery_v\":%.2f",
+                        measurement.battery_v);
+                }
+
+                len += snprintf(
+                    payload + len,
+                    sizeof(payload) - len,
+                    ",\"rssi_dbm\":%d}",
+                    measurement.rssi_dbm);
+            }
 
             if (len > 0 && len < (int)sizeof(payload)) {
                 if (app_mqtt_publish_state(payload) != ESP_OK) {
