@@ -9,8 +9,10 @@
 #define APP_MQTT_HOST_MAX 64
 #define APP_MQTT_USER_MAX 64
 #define APP_MQTT_PASS_MAX 64
+#define APP_CONFIG_VERSION 1
 
 typedef struct {
+    uint32_t version;
     char wifi_ssid[APP_WIFI_SSID_MAX];
     char wifi_pass[APP_WIFI_PASS_MAX];
     char mqtt_host[APP_MQTT_HOST_MAX];
