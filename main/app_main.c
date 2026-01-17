@@ -1,0 +1,70 @@
+#include <stdio.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include "esp_log.h"
+#include "nvs_flash.h"
+
+#include "app_config.h"
+#include "app_mqtt.h"
+#include "app_provisioning.h"
+#include "app_sensors.h"
+#include "app_wifi.h"
+
+static const char *TAG = "app_main";
+
+static void init_nvs(void)
+{
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(err);
+}
+
+void app_main(void)
+{
+    init_nvs();
+
+    app_config_t cfg;
+    app_config_set_defaults(&cfg);
+
+    bool loaded = app_config_load(&cfg);
+    if (!loaded || !app_config_is_valid(&cfg)) {
+        ESP_LOGW(TAG, "no valid config; entering provisioning mode");
+        app_provisioning_start();
+        return;
+    }
+
+    ESP_ERROR_CHECK(app_wifi_connect(&cfg));
+    ESP_ERROR_CHECK(app_mqtt_connect(&cfg));
+    ESP_ERROR_CHECK(app_mqtt_publish_discovery(&cfg));
+
+    if (!app_sensors_init()) {
+        ESP_LOGW(TAG, "sensor init failed; continuing without measurements");
+    }
+
+    while (true) {
+        app_measurement_t measurement = {0};
+        if (app_sensors_read(&measurement)) {
+            char payload[160] = {0};
+            int len = snprintf(
+                payload,
+                sizeof(payload),
+                "{\"co2_ppm\":%d,\"humidity_rh\":%.2f,\"battery_pct\":%d,\"battery_v\":%.2f,\"rssi_dbm\":%d}",
+                measurement.co2_ppm,
+                measurement.humidity_rh,
+                measurement.battery_pct,
+                measurement.battery_v,
+                measurement.rssi_dbm);
+
+            if (len > 0 && len < (int)sizeof(payload)) {
+                app_mqtt_publish_state(payload);
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(cfg.measure_interval_s * 1000));
+    }
+}
