@@ -2,7 +2,9 @@
 
 ## Status
 - ESP-IDF scaffolding is in place with module stubs and a basic main loop.
-- No functional implementations yet for provisioning, Wi-Fi, MQTT, NVS config, or sensors.
+- NVS-backed config persistence is implemented with versioning and validation.
+- Wi-Fi STA connect with bounded retries and RSSI lookup is implemented.
+- MQTT connect with LWT, online status, and HA autodiscovery publishing is implemented.
 
 ## Files Added
 - `CMakeLists.txt`: top-level ESP-IDF project config.
@@ -19,12 +21,9 @@
 ## Behavior Sketch
 - `app_main` loads config; if invalid, enters provisioning mode.
 - If valid, connects Wi-Fi and MQTT, publishes discovery, and enters a measurement loop.
-- Measurement loop builds a JSON payload and publishes to MQTT (no implementation yet).
+- Measurement loop builds a JSON payload and publishes to MQTT (sensor read still stubbed).
 
 ## Gaps / Next Work
-- Implement NVS-backed config persistence and factory reset.
 - Build provisioning AP + web UI for Wi-Fi/MQTT settings.
-- Implement Wi-Fi connection and RSSI retrieval.
-- Implement MQTT client with LWT, online/offline, and HA autodiscovery payloads.
 - Implement SCD40/41 I2C sensor reads and battery measurement.
 - Add retry/backoff and optional deep sleep.

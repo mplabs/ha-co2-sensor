@@ -38,9 +38,21 @@ void app_main(void)
         return;
     }
 
-    ESP_ERROR_CHECK(app_wifi_connect(&cfg));
-    ESP_ERROR_CHECK(app_mqtt_connect(&cfg));
-    ESP_ERROR_CHECK(app_mqtt_publish_discovery(&cfg));
+    if (app_wifi_connect(&cfg) != ESP_OK) {
+        ESP_LOGW(TAG, "wifi connect failed; entering provisioning mode");
+        app_provisioning_start();
+        return;
+    }
+
+    if (app_mqtt_connect(&cfg) != ESP_OK) {
+        ESP_LOGW(TAG, "mqtt connect failed; entering provisioning mode");
+        app_provisioning_start();
+        return;
+    }
+
+    if (app_mqtt_publish_discovery(&cfg) != ESP_OK) {
+        ESP_LOGW(TAG, "mqtt discovery publish failed");
+    }
 
     if (!app_sensors_init()) {
         ESP_LOGW(TAG, "sensor init failed; continuing without measurements");
@@ -61,7 +73,9 @@ void app_main(void)
                 measurement.rssi_dbm);
 
             if (len > 0 && len < (int)sizeof(payload)) {
-                app_mqtt_publish_state(payload);
+                if (app_mqtt_publish_state(payload) != ESP_OK) {
+                    ESP_LOGW(TAG, "mqtt state publish failed");
+                }
             }
         }
 
