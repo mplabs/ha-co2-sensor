@@ -8,6 +8,7 @@ Battery-powered CO2 and humidity sensor firmware targeting the Seeed Studio XIAO
 - AP + web UI provisioning for Wi-Fi/MQTT configuration.
 - SCD4x I2C measurement path for CO2 and humidity.
 - NVS-backed configuration storage.
+- Optional deep sleep between publish cycles (firmware config).
 
 ## Requirements
 - ESP-IDF v5.x (recommended).
