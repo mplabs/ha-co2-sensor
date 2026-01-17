@@ -8,6 +8,7 @@
 - Provisioning mode now starts an AP and serves a basic config web form.
 - Basic SCD4x I2C init/start/read path added with CRC checks (battery still stubbed).
 - Battery measurement via ADC with divider scaling and voltage->percent conversion is added.
+- Optional deep sleep after each publish cycle is wired into main loop.
 
 ## Files Added
 - `CMakeLists.txt`: top-level ESP-IDF project config.

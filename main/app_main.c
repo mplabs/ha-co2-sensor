@@ -5,6 +5,7 @@
 
 #include "esp_log.h"
 #include "nvs_flash.h"
+#include "esp_sleep.h"
 
 #include "app_config.h"
 #include "app_mqtt.h"
@@ -99,6 +100,11 @@ void app_main(void)
                     ESP_LOGW(TAG, "mqtt state publish failed");
                 }
             }
+        }
+
+        if (cfg.deep_sleep_enable) {
+            ESP_LOGI(TAG, "entering deep sleep for %u seconds", cfg.measure_interval_s);
+            esp_deep_sleep((uint64_t)cfg.measure_interval_s * 1000000ULL);
         }
 
         vTaskDelay(pdMS_TO_TICKS(cfg.measure_interval_s * 1000));
