@@ -4,7 +4,7 @@
 - ESP-IDF scaffolding is in place with module stubs and a basic main loop.
 - NVS-backed config persistence is implemented with versioning and validation.
 - Wi-Fi STA connect with bounded retries and RSSI lookup is implemented.
-- MQTT connect with LWT, online status, and HA autodiscovery publishing is implemented.
+- MQTT connect with retries/backoff, LWT online status, and HA autodiscovery publishing is implemented.
 - Provisioning mode now starts an AP and serves a basic config web form.
 - Basic SCD4x I2C init/start/read path added with CRC checks (battery still stubbed).
 - Battery measurement via ADC with divider scaling and voltage->percent conversion is added.

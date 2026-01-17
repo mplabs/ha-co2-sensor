@@ -16,6 +16,7 @@ static const char *TAG = "app_mqtt";
 
 static EventGroupHandle_t s_mqtt_event_group;
 static const int MQTT_CONNECTED_BIT = BIT0;
+static const int MQTT_FAIL_BIT = BIT1;
 
 static esp_mqtt_client_handle_t s_mqtt_client;
 static char s_node_id[32];
@@ -60,6 +61,10 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
     if (event_id == MQTT_EVENT_CONNECTED) {
         xEventGroupSetBits(s_mqtt_event_group, MQTT_CONNECTED_BIT);
         return;
+    }
+
+    if (event_id == MQTT_EVENT_DISCONNECTED || event_id == MQTT_EVENT_ERROR) {
+        xEventGroupSetBits(s_mqtt_event_group, MQTT_FAIL_BIT);
     }
 }
 
@@ -134,10 +139,6 @@ esp_err_t app_mqtt_connect(const app_config_t *cfg)
         return ESP_ERR_INVALID_ARG;
     }
 
-    if (s_mqtt_client != NULL) {
-        return ESP_OK;
-    }
-
     build_topics();
 
     if (s_mqtt_event_group == NULL) {
@@ -147,43 +148,57 @@ esp_err_t app_mqtt_connect(const app_config_t *cfg)
         }
     }
 
-    esp_mqtt_client_config_t mqtt_cfg = {
-        .broker.address.hostname = cfg->mqtt_host,
-        .broker.address.port = cfg->mqtt_port,
-        .credentials.username = cfg->mqtt_user[0] != '\0' ? cfg->mqtt_user : NULL,
-        .credentials.authentication.password = cfg->mqtt_pass[0] != '\0' ? cfg->mqtt_pass : NULL,
-        .session.last_will.topic = s_status_topic,
-        .session.last_will.msg = "offline",
-        .session.last_will.msg_len = 7,
-        .session.last_will.qos = 1,
-        .session.last_will.retain = true,
-    };
+    const int max_retries = 5;
+    for (int attempt = 0; attempt < max_retries; attempt++) {
+        if (s_mqtt_client != NULL) {
+            esp_mqtt_client_stop(s_mqtt_client);
+            esp_mqtt_client_destroy(s_mqtt_client);
+            s_mqtt_client = NULL;
+        }
 
-    s_mqtt_client = esp_mqtt_client_init(&mqtt_cfg);
-    if (s_mqtt_client == NULL) {
-        return ESP_FAIL;
+        esp_mqtt_client_config_t mqtt_cfg = {
+            .broker.address.hostname = cfg->mqtt_host,
+            .broker.address.port = cfg->mqtt_port,
+            .credentials.username = cfg->mqtt_user[0] != '\0' ? cfg->mqtt_user : NULL,
+            .credentials.authentication.password = cfg->mqtt_pass[0] != '\0' ? cfg->mqtt_pass : NULL,
+            .session.last_will.topic = s_status_topic,
+            .session.last_will.msg = "offline",
+            .session.last_will.msg_len = 7,
+            .session.last_will.qos = 1,
+            .session.last_will.retain = true,
+        };
+
+        s_mqtt_client = esp_mqtt_client_init(&mqtt_cfg);
+        if (s_mqtt_client == NULL) {
+            return ESP_FAIL;
+        }
+
+        esp_mqtt_client_register_event(s_mqtt_client, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL);
+
+        esp_err_t err = esp_mqtt_client_start(s_mqtt_client);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "mqtt start failed: %s", esp_err_to_name(err));
+            return err;
+        }
+
+        xEventGroupClearBits(s_mqtt_event_group, MQTT_CONNECTED_BIT | MQTT_FAIL_BIT);
+        EventBits_t bits = xEventGroupWaitBits(
+            s_mqtt_event_group,
+            MQTT_CONNECTED_BIT | MQTT_FAIL_BIT,
+            pdTRUE,
+            pdFALSE,
+            pdMS_TO_TICKS(15000));
+
+        if (bits & MQTT_CONNECTED_BIT) {
+            esp_mqtt_client_publish(s_mqtt_client, s_status_topic, "online", 0, 1, 1);
+            return ESP_OK;
+        }
+
+        ESP_LOGW(TAG, "mqtt connect attempt %d failed", attempt + 1);
+        vTaskDelay(pdMS_TO_TICKS(500 * (attempt + 1)));
     }
 
-    esp_mqtt_client_register_event(s_mqtt_client, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL);
-
-    esp_err_t err = esp_mqtt_client_start(s_mqtt_client);
-    if (err != ESP_OK) {
-        return err;
-    }
-
-    EventBits_t bits = xEventGroupWaitBits(
-        s_mqtt_event_group,
-        MQTT_CONNECTED_BIT,
-        pdTRUE,
-        pdFALSE,
-        pdMS_TO_TICKS(15000));
-
-    if ((bits & MQTT_CONNECTED_BIT) == 0) {
-        return ESP_ERR_TIMEOUT;
-    }
-
-    esp_mqtt_client_publish(s_mqtt_client, s_status_topic, "online", 0, 1, 1);
-    return ESP_OK;
+    return ESP_ERR_TIMEOUT;
 }
 
 esp_err_t app_mqtt_publish_discovery(const app_config_t *cfg)
