@@ -7,5 +7,5 @@ idf_component_register(
         "app_mqtt.c"
         "app_sensors.c"
     INCLUDE_DIRS "include"
-    REQUIRES nvs_flash esp_wifi esp_event mqtt
+    REQUIRES nvs_flash esp_wifi esp_event mqtt driver
 )

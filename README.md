@@ -30,6 +30,11 @@ idf.py -p /dev/ttyUSB0 flash monitor
 Open `menuconfig` and set the hardware parameters under `CO2 Sensor`:
 - I2C port and SDA/SCL pins for the SCD40/41.
 - I2C frequency (default 100kHz).
+- Battery ADC channel/attenuation and divider ratio if battery reporting is enabled.
+
+Battery settings:
+- Divider ratio is `num/den` to map ADC voltage to battery voltage.
+- Attenuation uses the enum value from `adc_atten_t` (0 = 0 dB, 1 = 2.5 dB, 2 = 6 dB, 3 = 11 dB).
 
 ## Provisioning Flow
 - If no valid config exists, the device starts an AP named `CO2-<MAC>`.

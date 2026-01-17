@@ -7,6 +7,7 @@
 - MQTT connect with LWT, online status, and HA autodiscovery publishing is implemented.
 - Provisioning mode now starts an AP and serves a basic config web form.
 - Basic SCD4x I2C init/start/read path added with CRC checks (battery still stubbed).
+- Battery measurement via ADC with divider scaling and voltage->percent conversion is added.
 
 ## Files Added
 - `CMakeLists.txt`: top-level ESP-IDF project config.
@@ -26,5 +27,5 @@
 - Measurement loop builds a JSON payload and publishes to MQTT (sensor read still stubbed).
 
 ## Gaps / Next Work
-- Validate SCD4x timing/data-ready handling and implement battery measurement.
+- Validate SCD4x timing/data-ready handling against actual sensor behavior.
 - Add retry/backoff and optional deep sleep.

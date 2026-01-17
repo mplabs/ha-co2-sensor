@@ -16,4 +16,38 @@ config APP_I2C_FREQ_HZ
     int "I2C Frequency (Hz)"
     default 100000
 
+config APP_BATTERY_ENABLE
+    bool "Enable battery measurement"
+    default y
+
+config APP_BATTERY_ADC_CHANNEL
+    int "Battery ADC channel"
+    default 3
+    depends on APP_BATTERY_ENABLE
+
+config APP_BATTERY_ADC_ATTEN
+    int "Battery ADC attenuation (enum value)"
+    default 2
+    depends on APP_BATTERY_ENABLE
+
+config APP_BATTERY_DIVIDER_NUM
+    int "Battery divider numerator"
+    default 2
+    depends on APP_BATTERY_ENABLE
+
+config APP_BATTERY_DIVIDER_DEN
+    int "Battery divider denominator"
+    default 1
+    depends on APP_BATTERY_ENABLE
+
+config APP_BATTERY_MIN_MV
+    int "Battery minimum voltage (mV)"
+    default 3300
+    depends on APP_BATTERY_ENABLE
+
+config APP_BATTERY_MAX_MV
+    int "Battery maximum voltage (mV)"
+    default 4200
+    depends on APP_BATTERY_ENABLE
+
 endmenu

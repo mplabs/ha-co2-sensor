@@ -3,7 +3,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "driver/adc.h"
 #include "driver/i2c.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_oneshot.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
@@ -15,12 +18,32 @@ static const char *TAG = "app_sensors";
 #define APP_I2C_SCL_GPIO CONFIG_APP_I2C_SCL_GPIO
 #define APP_I2C_FREQ_HZ CONFIG_APP_I2C_FREQ_HZ
 
+#if CONFIG_APP_BATTERY_ENABLE
+#define APP_BATTERY_ENABLE 1
+#define APP_BATTERY_ADC_CHANNEL CONFIG_APP_BATTERY_ADC_CHANNEL
+#define APP_BATTERY_ADC_ATTEN CONFIG_APP_BATTERY_ADC_ATTEN
+#define APP_BATTERY_DIVIDER_NUM CONFIG_APP_BATTERY_DIVIDER_NUM
+#define APP_BATTERY_DIVIDER_DEN CONFIG_APP_BATTERY_DIVIDER_DEN
+#define APP_BATTERY_MIN_MV CONFIG_APP_BATTERY_MIN_MV
+#define APP_BATTERY_MAX_MV CONFIG_APP_BATTERY_MAX_MV
+#else
+#define APP_BATTERY_ENABLE 0
+#endif
+
 #define SCD4X_I2C_ADDR 0x62
 #define SCD4X_CMD_START_MEASUREMENT 0x21B1
 #define SCD4X_CMD_READ_MEASUREMENT 0xEC05
 
 static bool s_i2c_initialized;
 static bool s_scd4x_started;
+static TickType_t s_next_ready_tick;
+
+#if APP_BATTERY_ENABLE
+static adc_oneshot_unit_handle_t s_adc_handle;
+static adc_cali_handle_t s_adc_cali_handle;
+static bool s_adc_calibrated;
+static bool s_adc_initialized;
+#endif
 
 static uint8_t scd4x_crc(const uint8_t *data, size_t len)
 {
@@ -79,6 +102,113 @@ static esp_err_t scd4x_read_measurement(int *co2_ppm, float *humidity_rh)
     return ESP_OK;
 }
 
+#if APP_BATTERY_ENABLE
+static esp_err_t app_adc_calibration_init(adc_unit_t unit, adc_atten_t atten, adc_cali_handle_t *out_handle)
+{
+    if (out_handle == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    adc_cali_curve_fitting_config_t cali_config = {
+        .unit_id = unit,
+        .atten = atten,
+        .bitwidth = ADC_BITWIDTH_DEFAULT,
+    };
+    return adc_cali_create_scheme_curve_fitting(&cali_config, out_handle);
+#elif ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+    adc_cali_line_fitting_config_t cali_config = {
+        .unit_id = unit,
+        .atten = atten,
+        .bitwidth = ADC_BITWIDTH_DEFAULT,
+    };
+    return adc_cali_create_scheme_line_fitting(&cali_config, out_handle);
+#else
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+static esp_err_t app_battery_init_once(void)
+{
+    if (s_adc_initialized) {
+        return ESP_OK;
+    }
+
+    adc_oneshot_unit_init_cfg_t init_cfg = {
+        .unit_id = ADC_UNIT_1,
+        .ulp_mode = ADC_ULP_MODE_DISABLE,
+    };
+
+    esp_err_t err = adc_oneshot_new_unit(&init_cfg, &s_adc_handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    adc_oneshot_chan_cfg_t chan_cfg = {
+        .atten = (adc_atten_t)APP_BATTERY_ADC_ATTEN,
+        .bitwidth = ADC_BITWIDTH_DEFAULT,
+    };
+
+    err = adc_oneshot_config_channel(s_adc_handle, (adc_channel_t)APP_BATTERY_ADC_CHANNEL, &chan_cfg);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    err = app_adc_calibration_init(ADC_UNIT_1, chan_cfg.atten, &s_adc_cali_handle);
+    if (err == ESP_OK) {
+        s_adc_calibrated = true;
+    } else {
+        s_adc_calibrated = false;
+    }
+
+    s_adc_initialized = true;
+    return ESP_OK;
+}
+
+static bool app_battery_read(float *battery_v, int *battery_pct)
+{
+    if (battery_v == NULL || battery_pct == NULL) {
+        return false;
+    }
+
+    if (APP_BATTERY_DIVIDER_DEN == 0 || APP_BATTERY_MAX_MV <= APP_BATTERY_MIN_MV) {
+        return false;
+    }
+
+    if (app_battery_init_once() != ESP_OK) {
+        return false;
+    }
+
+    int raw = 0;
+    esp_err_t err = adc_oneshot_read(s_adc_handle, (adc_channel_t)APP_BATTERY_ADC_CHANNEL, &raw);
+    if (err != ESP_OK) {
+        return false;
+    }
+
+    int voltage_mv = 0;
+    if (s_adc_calibrated) {
+        err = adc_cali_raw_to_voltage(s_adc_cali_handle, raw, &voltage_mv);
+        if (err != ESP_OK) {
+            return false;
+        }
+    } else {
+        voltage_mv = (raw * 3300) / 4095;
+    }
+
+    int battery_mv = (voltage_mv * APP_BATTERY_DIVIDER_NUM) / APP_BATTERY_DIVIDER_DEN;
+    int pct = (battery_mv - APP_BATTERY_MIN_MV) * 100 / (APP_BATTERY_MAX_MV - APP_BATTERY_MIN_MV);
+    if (pct < 0) {
+        pct = 0;
+    } else if (pct > 100) {
+        pct = 100;
+    }
+
+    *battery_v = battery_mv / 1000.0f;
+    *battery_pct = pct;
+    return true;
+}
+#endif
+
 static esp_err_t app_i2c_init_once(void)
 {
     if (s_i2c_initialized) {
@@ -123,12 +253,17 @@ bool app_sensors_init(void)
     }
 
     s_scd4x_started = true;
+    s_next_ready_tick = xTaskGetTickCount() + pdMS_TO_TICKS(5000);
     return true;
 }
 
 bool app_sensors_read(app_measurement_t *out)
 {
     if (out == NULL || !s_scd4x_started) {
+        return false;
+    }
+
+    if (xTaskGetTickCount() < s_next_ready_tick) {
         return false;
     }
 
@@ -146,6 +281,19 @@ bool app_sensors_read(app_measurement_t *out)
     out->battery_v = 0.0f;
     out->battery_pct_valid = false;
     out->battery_v_valid = false;
+
+#if APP_BATTERY_ENABLE
+    float battery_v = 0.0f;
+    int battery_pct = 0;
+    if (app_battery_read(&battery_v, &battery_pct)) {
+        out->battery_v = battery_v;
+        out->battery_pct = battery_pct;
+        out->battery_v_valid = true;
+        out->battery_pct_valid = true;
+    }
+#endif
+
     out->rssi_dbm = 0;
+    s_next_ready_tick = xTaskGetTickCount() + pdMS_TO_TICKS(5000);
     return true;
 }
