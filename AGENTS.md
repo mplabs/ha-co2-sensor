@@ -5,6 +5,7 @@
 - NVS-backed config persistence is implemented with versioning and validation.
 - Wi-Fi STA connect with bounded retries and RSSI lookup is implemented.
 - MQTT connect with LWT, online status, and HA autodiscovery publishing is implemented.
+- Provisioning mode now starts an AP and serves a basic config web form.
 
 ## Files Added
 - `CMakeLists.txt`: top-level ESP-IDF project config.
@@ -24,6 +25,5 @@
 - Measurement loop builds a JSON payload and publishes to MQTT (sensor read still stubbed).
 
 ## Gaps / Next Work
-- Build provisioning AP + web UI for Wi-Fi/MQTT settings.
 - Implement SCD40/41 I2C sensor reads and battery measurement.
 - Add retry/backoff and optional deep sleep.
